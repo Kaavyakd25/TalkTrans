@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -8,7 +9,17 @@ import uuid
 import soundfile as sf
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
+
+
+def _resolve_data_dir():
+    """Use DATA_DIR from environment when provided, else default to project data/."""
+    configured = os.getenv("DATA_DIR", "").strip()
+    if configured:
+        return Path(configured).expanduser().resolve()
+    return PROJECT_ROOT / "data"
+
+
+DATA_DIR = _resolve_data_dir()
 UPLOAD_DIR = DATA_DIR / "uploads"
 DB_PATH = DATA_DIR / "talktrans.db"
 
@@ -18,8 +29,10 @@ def get_connection():
     """Yield a SQLite connection configured with dict-like row access."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=30000;")
+    conn.execute("PRAGMA journal_mode=WAL;")
     try:
         yield conn
         conn.commit()

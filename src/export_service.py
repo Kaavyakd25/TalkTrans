@@ -8,43 +8,27 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Inches, Pt, RGBColor
-from fontTools.ttLib import TTCollection
 from fpdf import FPDF
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-FONT_CACHE_DIR = PROJECT_ROOT / "data" / "fonts"
-WINDOWS_NIRMALA_TTC = Path(r"C:\Windows\Fonts\Nirmala.ttc")
-
-FALLBACK_FONT_CANDIDATES = [
-    Path("/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf"),
-    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
-]
+BUNDLED_FONTS_DIR = PROJECT_ROOT / "assets" / "fonts"
 
 
-def _ensure_unicode_fonts():
-    """Return (regular_font_path, bold_font_path) with Tamil Unicode support."""
-    regular_ttf = FONT_CACHE_DIR / "NirmalaUI-Regular.ttf"
-    bold_ttf = FONT_CACHE_DIR / "NirmalaUI-Bold.ttf"
-
-    if regular_ttf.is_file() and bold_ttf.is_file():
-        return regular_ttf, bold_ttf
-
-    if WINDOWS_NIRMALA_TTC.is_file():
-        FONT_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        collection = TTCollection(str(WINDOWS_NIRMALA_TTC))
-        # Nirmala.ttc contains: 0 = Nirmala UI Regular, 1 = Nirmala UI Bold.
-        collection.fonts[0].save(str(regular_ttf))
-        bold_index = 1 if len(collection.fonts) > 1 else 0
-        collection.fonts[bold_index].save(str(bold_ttf))
-        return regular_ttf, bold_ttf
-
-    for candidate in FALLBACK_FONT_CANDIDATES:
-        if candidate.is_file():
-            return candidate, candidate
-
-    raise RuntimeError(
-        "No Tamil-capable Unicode font was found on this system for PDF export."
-    )
+def _resolve_bundled_fonts():
+    """Return paths to the bundled open-license Latin and Tamil Unicode fonts."""
+    font_paths = {
+        "latin_regular": BUNDLED_FONTS_DIR / "NotoSans-Regular.ttf",
+        "latin_bold": BUNDLED_FONTS_DIR / "NotoSans-Bold.ttf",
+        "tamil_regular": BUNDLED_FONTS_DIR / "NotoSansTamil-Regular.ttf",
+        "tamil_bold": BUNDLED_FONTS_DIR / "NotoSansTamil-Bold.ttf",
+    }
+    missing = [str(path) for path in font_paths.values() if not path.is_file()]
+    if missing:
+        raise RuntimeError(
+            "Bundled Unicode fonts are missing from assets/fonts: "
+            + ", ".join(missing)
+        )
+    return font_paths
 
 
 def _format_datetime_label(iso_string):
@@ -155,12 +139,15 @@ def _pdf_write_paragraphs(pdf, font_name, text, empty_fallback):
 
 def generate_pdf_bytes(recording):
     """Generate a formatted PDF Voice Translation Report in memory."""
-    regular_ttf, bold_ttf = _ensure_unicode_fonts()
+    fonts = _resolve_bundled_fonts()
 
-    pdf = _TalkTransReportPDF("NirmalaUI")
-    pdf.add_font("NirmalaUI", "", str(regular_ttf))
-    pdf.add_font("NirmalaUI", "B", str(bold_ttf))
+    pdf = _TalkTransReportPDF("NotoSans")
+    pdf.add_font("NotoSans", "", str(fonts["latin_regular"]))
+    pdf.add_font("NotoSans", "B", str(fonts["latin_bold"]))
+    pdf.add_font("NotoSansTamil", "", str(fonts["tamil_regular"]))
+    pdf.add_font("NotoSansTamil", "B", str(fonts["tamil_bold"]))
     pdf.set_text_shaping(True)
+    pdf.set_fallback_fonts(["NotoSansTamil"])
     pdf.add_page()
 
     # Branded Header Banner
@@ -171,12 +158,12 @@ def generate_pdf_bytes(recording):
     pdf.rect(18, banner_y, 4, 28, style="F")
 
     pdf.set_xy(26, banner_y + 4.5)
-    pdf.set_font("NirmalaUI", "B", 10.5)
+    pdf.set_font("NotoSans", "B", 10.5)
     pdf.set_text_color(196, 181, 253)
     pdf.cell(0, 5.5, "TALKTRANS  •  AI-POWERED TANGLISH VOICE TRANSLATION", new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(26)
-    pdf.set_font("NirmalaUI", "B", 18)
+    pdf.set_font("NotoSans", "B", 18)
     pdf.set_text_color(255, 255, 255)
     pdf.cell(0, 9.5, "Voice Translation Report", new_x="LMARGIN", new_y="NEXT")
 
@@ -194,26 +181,26 @@ def generate_pdf_bytes(recording):
     pdf.line(18, card_y, 192, card_y)
 
     pdf.set_xy(23, card_y + 3.5)
-    pdf.set_font("NirmalaUI", "B", 9.5)
+    pdf.set_font("NotoSans", "B", 9.5)
     pdf.set_text_color(91, 33, 182)
     pdf.cell(34, 6, "Recording Title:")
-    pdf.set_font("NirmalaUI", "B", 10.5)
+    pdf.set_font("NotoSans", "B", 10.5)
     pdf.set_text_color(17, 24, 39)
     pdf.multi_cell(132, 6, title_text, wrapmode="WORD", new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(23)
-    pdf.set_font("NirmalaUI", "B", 9.5)
+    pdf.set_font("NotoSans", "B", 9.5)
     pdf.set_text_color(91, 33, 182)
     pdf.cell(34, 6, "Date & Time:")
-    pdf.set_font("NirmalaUI", "", 10)
+    pdf.set_font("NotoSans", "", 10)
     pdf.set_text_color(55, 65, 81)
     pdf.cell(0, 6, date_label, new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(23)
-    pdf.set_font("NirmalaUI", "B", 9.5)
+    pdf.set_font("NotoSans", "B", 9.5)
     pdf.set_text_color(91, 33, 182)
     pdf.cell(34, 6, "Audio File:")
-    pdf.set_font("NirmalaUI", "", 10)
+    pdf.set_font("NotoSans", "", 10)
     pdf.set_text_color(55, 65, 81)
     pdf.multi_cell(132, 6, filename_label, wrapmode="WORD", new_x="LMARGIN", new_y="NEXT")
 
@@ -226,29 +213,29 @@ def generate_pdf_bytes(recording):
 
     # Section 1: Tamil-English Transcript
     _pdf_write_section_heading(
-        pdf, "NirmalaUI", "Section 1: Tamil-English Transcript", (124, 58, 237)
+        pdf, "NotoSans", "Section 1: Tamil-English Transcript", (124, 58, 237)
     )
     _pdf_write_paragraphs(
         pdf,
-        "NirmalaUI",
+        "NotoSans",
         recording.get("codemix"),
         "No Tamil-English transcript was recorded for this audio.",
     )
 
     # Section 2: English Translation
     _pdf_write_section_heading(
-        pdf, "NirmalaUI", "Section 2: English Translation", (79, 70, 229)
+        pdf, "NotoSans", "Section 2: English Translation", (79, 70, 229)
     )
     _pdf_write_paragraphs(
         pdf,
-        "NirmalaUI",
+        "NotoSans",
         recording.get("english"),
         "No English translation was recorded for this audio.",
     )
 
     # Additional Information Block
     _pdf_write_section_heading(
-        pdf, "NirmalaUI", "Additional Information", (99, 102, 241)
+        pdf, "NotoSans", "Additional Information", (99, 102, 241)
     )
 
     details = [
@@ -262,10 +249,10 @@ def generate_pdf_bytes(recording):
         if pdf.get_y() > 266:
             pdf.add_page()
         pdf.set_x(18)
-        pdf.set_font("NirmalaUI", "B", 10)
+        pdf.set_font("NotoSans", "B", 10)
         pdf.set_text_color(55, 65, 81)
         pdf.cell(48, 6.8, f"{label}:")
-        pdf.set_font("NirmalaUI", "", 10)
+        pdf.set_font("NotoSans", "", 10)
         pdf.set_text_color(17, 24, 39)
         pdf.multi_cell(126, 6.8, str(value), wrapmode="WORD", new_x="LMARGIN", new_y="NEXT")
 

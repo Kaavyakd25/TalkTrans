@@ -1,4 +1,5 @@
 flask
+gunicorn
 sarvamai
 python-dotenv
 soundfile
@@ -7,4 +8,5 @@ jiwer
 scipy
 fpdf2
 uharfbuzz
+fonttools
 python-docx
