@@ -1,6 +1,10 @@
+flask
 sarvamai
 python-dotenv
 soundfile
 pandas
 jiwer
 scipy
+fpdf2
+uharfbuzz
+python-docx

@@ -1,110 +1,665 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TalkTrans | Tanglish Voice Translator</title>
+    <title>TalkTrans | AI-Powered Tanglish Voice Translation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-
 <body>
+    <div class="app-shell">
+        <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
 
-    <main class="container">
+        <!-- ChatGPT-style Persistent Recording History Sidebar -->
+        <aside id="historySidebar" class="sidebar" aria-label="Recording History">
+            <div class="sidebar-top">
+                <div class="sidebar-brand-row">
+                    <a href="/" class="brand-lockup" aria-label="TalkTrans Home">
+                        <span class="brand-wave-icon" aria-hidden="true">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                                <rect x="2" y="9" width="2.5" height="6" rx="1.25" fill="url(#brandGrad)"/>
+                                <rect x="6.5" y="5" width="2.5" height="14" rx="1.25" fill="url(#brandGrad)"/>
+                                <rect x="11" y="2.5" width="2.5" height="19" rx="1.25" fill="url(#brandGrad)"/>
+                                <rect x="15.5" y="6.5" width="2.5" height="11" rx="1.25" fill="url(#brandGrad)"/>
+                                <rect x="20" y="9.5" width="2.5" height="5" rx="1.25" fill="url(#brandGrad)"/>
+                                <defs>
+                                    <linearGradient id="brandGrad" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+                                        <stop stop-color="#a78bfa"/>
+                                        <stop offset="1" stop-color="#6366f1"/>
+                                    </linearGradient>
+                                </defs>
+                            </svg>
+                        </span>
+                        <span class="brand-text">Talk<span>Trans</span></span>
+                    </a>
 
-        <header class="header">
-            <div class="logo">TalkTrans</div>
-            <p>TalkTrans — AI-Powered Tanglish Voice Translation</p>
-            <h1>Speak Naturally. Translate Instantly.</h1>
-            <p class="description">
-                Speak naturally in Tanglish and get your Tamil-English
-                transcript along with its English translation.
-            </p>
-        </header>
+                    <button
+                        type="button"
+                        id="closeSidebarBtn"
+                        class="icon-btn mobile-only"
+                        aria-label="Close sidebar"
+                    >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
 
-        <section class="record-card">
-
-            <h2>Record or Upload Audio</h2>
-
-            <p class="hint">
-                Record your voice or select an existing audio file.
-                Maximum recording length: 30 seconds.
-            </p>
-
-            <div class="record-controls">
-                <button id="recordBtn" class="primary-btn">
-                    Start Recording
+                <button type="button" id="newRecordingBtn" class="new-recording-btn">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                    <span>New Recording</span>
                 </button>
 
-                <button id="stopBtn" class="secondary-btn" disabled>
-                    Stop Recording
-                </button>
+                <div class="search-box">
+                    <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <circle cx="11" cy="11" r="7"/>
+                        <path d="M21 21l-4.35-4.35"/>
+                    </svg>
+                    <input
+                        type="search"
+                        id="historySearchInput"
+                        placeholder="Search recordings..."
+                        aria-label="Search recordings"
+                        autocomplete="off"
+                    >
+                    <button
+                        type="button"
+                        id="clearSearchBtn"
+                        class="clear-search-btn"
+                        aria-label="Clear search"
+                        hidden
+                    >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <path d="M18 6L6 18M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
 
-            <p id="recordStatus" class="status">
-                Ready to record
-            </p>
+            <div class="sidebar-body">
+                <div id="historyLoading" class="history-loading" hidden>
+                    <span class="spinner-dot"></span>
+                    <span>Loading history...</span>
+                </div>
 
-            <div class="divider">OR</div>
+                <div id="historyEmpty" class="history-empty" hidden>
+                    <div class="history-empty-icon" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                            <line x1="12" y1="19" x2="12" y2="22"/>
+                        </svg>
+                    </div>
+                    <p id="historyEmptyTitle" class="history-empty-title">No recordings yet</p>
+                    <p id="historyEmptySubtitle" class="history-empty-sub">
+                        Translated recordings are saved here automatically.
+                    </p>
+                </div>
 
-            <label for="audioUpload" class="upload-area">
-                <span class="upload-icon">↑</span>
-                <strong>Choose an audio file</strong>
-                <span>WAV, MP3, M4A, WEBM, OGG or FLAC</span>
-            </label>
-
-            <input
-                type="file"
-                id="audioUpload"
-                accept=".wav,.mp3,.m4a,.webm,.ogg,.flac"
-                hidden
-            >
-
-            <p id="fileName" class="file-name">
-                No file selected
-            </p>
-
-            <audio id="audioPreview" controls hidden></audio>
-
-            <button id="processBtn" class="process-btn" disabled>
-                Translate Audio
-            </button>
-
-            <p id="processingStatus" class="status"></p>
-
-        </section>
-
-        <section id="resultsSection" class="results" hidden>
-
-            <h2>Your Results</h2>
-
-            <div class="result-card">
-                <h3>Tamil-English Transcript</h3>
-                <p id="codemixResult"></p>
-                <button class="copy-btn" data-target="codemixResult">
-                    Copy Transcript
-                </button>
+                <nav id="historyList" class="history-list" aria-label="Saved recordings"></nav>
             </div>
 
-            <div class="result-card">
-                <h3>English Translation</h3>
-                <p id="englishResult"></p>
-                <button class="copy-btn" data-target="englishResult">
-                    Copy Translation
-                </button>
+            <div class="sidebar-footer">
+                <div class="sidebar-footer-badge">
+                    <span class="live-dot"></span>
+                    <span>Sarvam Saaras v4 • Persistent SQLite</span>
+                </div>
             </div>
+        </aside>
 
-            <p id="responseTime" class="response-time"></p>
+        <!-- Main Workspace Area -->
+        <div class="main-area">
+            <div class="bg-aurora bg-aurora-top" aria-hidden="true"></div>
+            <div class="bg-aurora bg-aurora-bottom" aria-hidden="true"></div>
 
-        </section>
+            <!-- Mobile / Tablet Header -->
+            <header class="mobile-topbar">
+                <button
+                    type="button"
+                    id="openSidebarBtn"
+                    class="icon-btn"
+                    aria-label="Open recording history"
+                >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M3 6h18M3 12h18M3 18h18"/>
+                    </svg>
+                </button>
+                <div class="brand-lockup compact">
+                    <span class="brand-wave-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                            <rect x="2" y="9" width="2.5" height="6" rx="1.25" fill="#a78bfa"/>
+                            <rect x="6.5" y="5" width="2.5" height="14" rx="1.25" fill="#8b5cf6"/>
+                            <rect x="11" y="2.5" width="2.5" height="19" rx="1.25" fill="#a78bfa"/>
+                            <rect x="15.5" y="6.5" width="2.5" height="11" rx="1.25" fill="#818cf8"/>
+                            <rect x="20" y="9.5" width="2.5" height="5" rx="1.25" fill="#6366f1"/>
+                        </svg>
+                    </span>
+                    <span class="brand-text">Talk<span>Trans</span></span>
+                </div>
+                <button type="button" id="mobileNewBtn" class="mobile-new-btn">
+                    + New
+                </button>
+            </header>
 
-        <footer>
-            <p>ADAPTIX — AI-Powered Tanglish Voice Translation</p>
-        </footer>
+            <main class="workspace-container">
+                <!-- Hero Banner -->
+                <section class="hero-section">
+                    <div class="hero-copy">
+                        <div class="ai-pill">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                            </svg>
+                            <span>AI-Powered • Fast • Accurate</span>
+                        </div>
 
-    </main>
+                        <h1 class="hero-title">Talk<span class="gradient-text">Trans</span></h1>
+                        <p class="hero-tagline">
+                            Speak Naturally. <span class="tagline-accent">Translate Instantly.</span>
+                        </p>
+                        <p class="hero-description">
+                            Speak naturally in Tanglish and get your Tamil-English transcript along with its English translation—saved automatically to your history.
+                        </p>
+
+                        <div class="hero-features">
+                            <div class="feature-chip">
+                                <span class="chip-icon">⚡</span>
+                                <span>Real-Time Translation</span>
+                            </div>
+                            <div class="feature-chip">
+                                <span class="chip-icon">🎯</span>
+                                <span>High Accuracy</span>
+                            </div>
+                            <div class="feature-chip">
+                                <span class="chip-icon">🌐</span>
+                                <span>Tanglish &amp; English</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="hero-visual" aria-hidden="true">
+                        <div class="speech-bubble bubble-left">
+                            <span>Enna panringa?</span>
+                        </div>
+                        <div class="hero-mic-rings">
+                            <div class="ring ring-outer"></div>
+                            <div class="ring ring-mid"></div>
+                            <div class="mic-orb">
+                                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                                    <line x1="12" y1="19" x2="12" y2="22"/>
+                                    <line x1="8" y1="22" x2="16" y2="22"/>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="speech-bubble bubble-right">
+                            <span>What are you doing?</span>
+                        </div>
+                        <svg class="hero-wave-svg" viewBox="0 0 340 54" fill="none">
+                            <path
+                                d="M0 28 C 28 12, 42 44, 70 28 C 98 12, 114 48, 142 26 C 170 6, 186 48, 214 27 C 242 8, 258 44, 286 27 C 306 16, 322 36, 340 28"
+                                stroke="url(#heroWaveGrad)"
+                                stroke-width="2.5"
+                                stroke-linecap="round"
+                            />
+                            <path
+                                d="M0 32 C 32 42, 54 14, 86 30 C 118 46, 134 10, 168 30 C 202 48, 224 14, 256 30 C 288 44, 312 18, 340 30"
+                                stroke="url(#heroWaveGrad2)"
+                                stroke-width="1.6"
+                                stroke-linecap="round"
+                                opacity="0.65"
+                            />
+                            <defs>
+                                <linearGradient id="heroWaveGrad" x1="0" y1="28" x2="340" y2="28" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#6366f1" stop-opacity="0.1"/>
+                                    <stop offset="0.3" stop-color="#8b5cf6"/>
+                                    <stop offset="0.7" stop-color="#a78bfa"/>
+                                    <stop offset="1" stop-color="#6366f1" stop-opacity="0.1"/>
+                                </linearGradient>
+                                <linearGradient id="heroWaveGrad2" x1="0" y1="30" x2="340" y2="30" gradientUnits="userSpaceOnUse">
+                                    <stop stop-color="#818cf8" stop-opacity="0.05"/>
+                                    <stop offset="0.5" stop-color="#c4b5fd"/>
+                                    <stop offset="1" stop-color="#818cf8" stop-opacity="0.05"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </div>
+                </section>
+
+                <!-- Active Recording Banner (shown when viewing saved history) -->
+                <div id="viewingHistoryBanner" class="viewing-banner" hidden>
+                    <div class="viewing-banner-info">
+                        <span class="viewing-pill">Saved Recording</span>
+                        <strong id="viewingHistoryTitle" class="viewing-title"></strong>
+                        <span id="viewingHistoryDate" class="viewing-date"></span>
+                    </div>
+                    <button type="button" id="backToNewBtn" class="ghost-btn">
+                        New Recording
+                    </button>
+                </div>
+
+                <!-- Record or Upload Glass Card -->
+                <section id="workspaceCard" class="glass-card record-card">
+                    <div class="card-header-center">
+                        <div class="card-title-row">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <rect x="3" y="9" width="2.5" height="6" rx="1.25" fill="#a78bfa"/>
+                                <rect x="7.5" y="5" width="2.5" height="14" rx="1.25" fill="#8b5cf6"/>
+                                <rect x="12" y="3" width="2.5" height="18" rx="1.25" fill="#a78bfa"/>
+                                <rect x="16.5" y="6" width="2.5" height="12" rx="1.25" fill="#818cf8"/>
+                            </svg>
+                            <h2>Record or Upload Audio</h2>
+                        </div>
+                        <p class="hint">
+                            Record your voice or select an audio file. Maximum recording length: 30 seconds.
+                        </p>
+                    </div>
+
+                    <!-- Primary Action Controls -->
+                    <div class="record-controls">
+                        <button type="button" id="recordBtn" class="primary-btn">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                            </svg>
+                            <span>Start Recording</span>
+                        </button>
+
+                        <button type="button" id="stopBtn" class="secondary-btn" disabled>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                                <rect x="6" y="6" width="12" height="12" rx="2"/>
+                            </svg>
+                            <span>Stop Recording</span>
+                        </button>
+                    </div>
+
+                    <!-- Interactive Mic Orb + Live Waveform -->
+                    <div class="mic-stage">
+                        <button
+                            type="button"
+                            id="micOrbBtn"
+                            class="mic-stage-orb"
+                            aria-label="Toggle microphone recording"
+                            title="Click to start recording"
+                        >
+                            <span class="orb-pulse"></span>
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                                <line x1="12" y1="19" x2="12" y2="22"/>
+                            </svg>
+                        </button>
+
+                        <div id="liveWaveform" class="live-waveform" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                        </div>
+
+                        <p id="recordStatus" class="status">Ready to record</p>
+                    </div>
+
+                    <div class="divider"><span>or</span></div>
+
+                    <!-- Drag & Drop Upload Zone -->
+                    <label for="audioUpload" id="uploadDropzone" class="upload-area">
+                        <span class="upload-icon-circle" aria-hidden="true">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                <polyline points="17 8 12 3 7 8"/>
+                                <line x1="12" y1="3" x2="12" y2="15"/>
+                            </svg>
+                        </span>
+                        <strong>Drag &amp; drop your audio file here, or click to browse</strong>
+                        <span>WAV, MP3, M4A, WEBM, OGG or FLAC • Max 15 MB</span>
+                    </label>
+
+                    <input
+                        type="file"
+                        id="audioUpload"
+                        accept=".wav,.mp3,.m4a,.webm,.ogg,.flac"
+                        hidden
+                    >
+
+                    <!-- Selected Audio File & Preview -->
+                    <div id="audioPreviewWrap" class="audio-preview-wrap" hidden>
+                        <div class="selected-file-pill">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                <path d="M9 18V5l12-2v13"/>
+                                <circle cx="6" cy="18" r="3"/>
+                                <circle cx="18" cy="16" r="3"/>
+                            </svg>
+                            <span id="fileName" class="file-name">No file selected</span>
+                        </div>
+                        <audio id="audioPreview" controls hidden></audio>
+                    </div>
+
+                    <p id="fileError" class="file-error" hidden></p>
+
+                    <button type="button" id="processBtn" class="process-btn" disabled>
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                            <path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.5l-1.9-5.9L4 10.7l6.1-1.9L12 3z"/>
+                        </svg>
+                        <span>Translate Audio</span>
+                    </button>
+
+                    <p id="processingStatus" class="status processing-status"></p>
+                </section>
+
+                <!-- Translation Results Section -->
+                <section id="resultsWrapper" class="results-wrapper">
+                    <div class="results-header">
+                        <div class="results-title-group">
+                            <span class="sparkle-icon" aria-hidden="true">✦</span>
+                            <h2>Your Results</h2>
+                        </div>
+                        <button type="button" id="clearResultsBtn" class="ghost-btn">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                                <path d="M3 3v5h5"/>
+                            </svg>
+                            <span>Clear All</span>
+                        </button>
+                    </div>
+
+                    <!-- Empty Results Placeholder -->
+                    <div id="resultsEmpty" class="glass-card results-empty">
+                        <div class="results-empty-icon" aria-hidden="true">
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                            </svg>
+                        </div>
+                        <h3>Your translation will appear here</h3>
+                        <p>Record or upload an audio file, or choose a saved recording from the sidebar.</p>
+                    </div>
+
+                    <!-- Active Translation Cards -->
+                    <div id="resultsSection" class="results" hidden>
+                        <div class="result-toolbar">
+                            <div class="result-meta-bar">
+                                <span id="resultStatusBadge" class="meta-badge status-success">
+                                    Completed
+                                </span>
+                                <span id="recordingDurationMeta" class="meta-badge">
+                                    Duration: —
+                                </span>
+                                <span id="responseTime" class="meta-badge">
+                                    Processing: —
+                                </span>
+                            </div>
+
+                            <div class="result-toolbar-actions">
+                                <button type="button" id="restoreAllBtn" class="ghost-btn restore-btn" hidden>
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                                        <path d="M3 3v5h5"/>
+                                    </svg>
+                                    <span>Restore Original</span>
+                                </button>
+
+                                <div class="export-menu-wrapper">
+                                <button
+                                    type="button"
+                                    id="exportDocsBtn"
+                                    class="export-btn"
+                                    aria-haspopup="true"
+                                    aria-expanded="false"
+                                >
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                        <polyline points="7 10 12 15 17 10"/>
+                                        <line x1="12" y1="15" x2="12" y2="3"/>
+                                    </svg>
+                                    <span id="exportDocsLabel">Export Documents</span>
+                                    <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                        <polyline points="6 9 12 15 18 9"/>
+                                    </svg>
+                                </button>
+
+                                <div id="exportDropdown" class="export-dropdown" role="menu" hidden>
+                                    <button type="button" id="exportPdfBtn" class="export-option" role="menuitem">
+                                        <span class="export-file-badge badge-pdf" aria-hidden="true">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                                <polyline points="14 2 14 8 20 8"/>
+                                                <path d="M9 15h6M9 11h3"/>
+                                            </svg>
+                                        </span>
+                                        <span class="export-option-text">
+                                            <strong>Download as PDF</strong>
+                                            <small>Formatted report (.pdf)</small>
+                                        </span>
+                                    </button>
+
+                                    <button type="button" id="exportDocxBtn" class="export-option" role="menuitem">
+                                        <span class="export-file-badge badge-docx" aria-hidden="true">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                                <polyline points="14 2 14 8 20 8"/>
+                                                <path d="M8 13l1.5 4 1.5-3 1.5 3 1.5-4"/>
+                                            </svg>
+                                        </span>
+                                        <span class="export-option-text">
+                                            <strong>Download as DOCX</strong>
+                                            <small>Editable Word doc (.docx)</small>
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                            </div>
+                        </div>
+
+                        <p id="exportStatus" class="export-status" hidden></p>
+
+                        <div class="results-grid">
+                            <article class="glass-card result-card">
+                                <div class="result-card-head">
+                                    <div>
+                                        <div class="result-lang-row">
+                                            <span class="result-lang-tag">Tamil-English (Code-Mix)</span>
+                                            <span id="codemixEditedBadge" class="edit-state-badge edited" hidden>Edited</span>
+                                            <span id="codemixUnsavedBadge" class="edit-state-badge unsaved" hidden>Unsaved changes</span>
+                                        </div>
+                                        <h3>Tamil-English Transcript</h3>
+                                    </div>
+                                    <div class="result-card-actions">
+                                        <button type="button" id="editCodemixBtn" class="card-action-btn edit-btn" data-section="codemix">
+                                            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 20h9"/>
+                                                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                                            </svg>
+                                            <span>Edit</span>
+                                        </button>
+                                        <button type="button" class="copy-btn" data-target="codemixResult">
+                                            Copy Transcript
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <p id="codemixResult" class="result-text"></p>
+
+                                <div id="codemixEditorWrap" class="result-editor-wrap" hidden>
+                                    <textarea
+                                        id="codemixEditor"
+                                        class="result-textarea"
+                                        rows="5"
+                                        aria-label="Edit Tamil-English Transcript"
+                                        placeholder="Edit Tamil-English transcript..."
+                                    ></textarea>
+                                    <p id="codemixEditError" class="edit-inline-error" hidden></p>
+                                    <div class="editor-actions">
+                                        <button type="button" id="saveCodemixBtn" class="primary-btn editor-save-btn">
+                                            Save Changes
+                                        </button>
+                                        <button type="button" id="cancelCodemixBtn" class="secondary-btn editor-cancel-btn">
+                                            Cancel
+                                        </button>
+                                        <button type="button" id="restoreCodemixEditBtn" class="ghost-btn restore-btn" hidden>
+                                            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                                                <path d="M3 3v5h5"/>
+                                            </svg>
+                                            <span>Restore Original</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="codemixCardFooter" class="result-card-footer" hidden>
+                                    <button type="button" id="restoreCodemixBtn" class="ghost-btn restore-btn">
+                                        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                                            <path d="M3 3v5h5"/>
+                                        </svg>
+                                        <span>Restore Original</span>
+                                    </button>
+                                </div>
+                            </article>
+
+                            <article class="glass-card result-card">
+                                <div class="result-card-head">
+                                    <div>
+                                        <div class="result-lang-row">
+                                            <span class="result-lang-tag accent">English Output</span>
+                                            <span id="englishEditedBadge" class="edit-state-badge edited" hidden>Edited</span>
+                                            <span id="englishUnsavedBadge" class="edit-state-badge unsaved" hidden>Unsaved changes</span>
+                                        </div>
+                                        <h3>English Translation</h3>
+                                    </div>
+                                    <div class="result-card-actions">
+                                        <button type="button" id="editEnglishBtn" class="card-action-btn edit-btn" data-section="english">
+                                            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 20h9"/>
+                                                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                                            </svg>
+                                            <span>Edit</span>
+                                        </button>
+                                        <button type="button" class="copy-btn" data-target="englishResult">
+                                            Copy Translation
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="englishSyncBanner" class="sync-banner" hidden>
+                                    <span class="sync-spinner" aria-hidden="true"></span>
+                                    <span>Updating English Translation...</span>
+                                </div>
+
+                                <div id="englishSyncErrorWrap" class="sync-error-banner" hidden>
+                                    <span id="englishSyncErrorMsg"></span>
+                                    <button type="button" id="retrySyncBtn" class="ghost-btn retry-sync-btn">
+                                        Retry Translation
+                                    </button>
+                                </div>
+
+                                <p id="englishResult" class="result-text"></p>
+
+                                <div id="englishEditorWrap" class="result-editor-wrap" hidden>
+                                    <textarea
+                                        id="englishEditor"
+                                        class="result-textarea"
+                                        rows="5"
+                                        aria-label="Edit English Translation"
+                                        placeholder="Edit English translation..."
+                                    ></textarea>
+                                    <p id="englishEditError" class="edit-inline-error" hidden></p>
+                                    <div class="editor-actions">
+                                        <button type="button" id="saveEnglishBtn" class="primary-btn editor-save-btn">
+                                            Save Changes
+                                        </button>
+                                        <button type="button" id="cancelEnglishBtn" class="secondary-btn editor-cancel-btn">
+                                            Cancel
+                                        </button>
+                                        <button type="button" id="restoreEnglishEditBtn" class="ghost-btn restore-btn" hidden>
+                                            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                                                <path d="M3 3v5h5"/>
+                                            </svg>
+                                            <span>Restore Original</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="englishCardFooter" class="result-card-footer" hidden>
+                                    <button type="button" id="restoreEnglishBtn" class="ghost-btn restore-btn">
+                                        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+                                            <path d="M3 3v5h5"/>
+                                        </svg>
+                                        <span>Restore Original</span>
+                                    </button>
+                                </div>
+                            </article>
+                        </div>
+                    </div>
+                </section>
+
+                <footer class="workspace-footer">
+                    <p>ADAPTIX — TalkTrans AI-Powered Tanglish Voice Translation</p>
+                </footer>
+            </main>
+        </div>
+    </div>
+
+    <!-- Rename Modal -->
+    <div id="renameModal" class="modal-overlay" hidden>
+        <div class="modal-card glass-card" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+            <h3 id="renameModalTitle">Rename Recording</h3>
+            <p class="modal-subtitle">Give this recording a memorable title.</p>
+            <form id="renameForm">
+                <input
+                    type="text"
+                    id="renameInput"
+                    class="modal-input"
+                    maxlength="120"
+                    required
+                    placeholder="Enter recording title..."
+                >
+                <p id="renameError" class="modal-error" hidden></p>
+                <div class="modal-actions">
+                    <button type="button" id="cancelRenameBtn" class="secondary-btn">Cancel</button>
+                    <button type="submit" id="confirmRenameBtn" class="primary-btn">Save Title</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal-overlay" hidden>
+        <div class="modal-card glass-card" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+            <h3 id="deleteModalTitle">Delete Recording?</h3>
+            <p id="deleteModalMessage" class="modal-subtitle">
+                This will permanently remove the saved transcript, translation, and audio file.
+            </p>
+            <div class="modal-actions">
+                <button type="button" id="cancelDeleteBtn" class="secondary-btn">Cancel</button>
+                <button type="button" id="confirmDeleteBtn" class="danger-btn">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Restore Original Confirmation Modal -->
+    <div id="restoreModal" class="modal-overlay" hidden>
+        <div class="modal-card glass-card" role="dialog" aria-modal="true" aria-labelledby="restoreModalTitle">
+            <h3 id="restoreModalTitle">Restore Original Transcript &amp; Translation?</h3>
+            <p id="restoreModalMessage" class="modal-subtitle">
+                This will discard your edits and restore both original Sarvam AI outputs together.
+            </p>
+            <div class="modal-actions">
+                <button type="button" id="cancelRestoreBtn" class="secondary-btn">Cancel</button>
+                <button type="button" id="confirmRestoreBtn" class="primary-btn">Restore Original</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="{{ url_for('static', filename='script.js') }}"></script>
-
 </body>
 </html>

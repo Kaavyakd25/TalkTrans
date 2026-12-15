@@ -13,21 +13,88 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
 
+def _get_sarvam_client():
+    """Create an authenticated SarvamAI client from .env or environment."""
+    api_key = os.getenv("SARVAM_API_KEY")
+
+    if not api_key or not api_key.strip():
+        raise ValueError("Sarvam API key is missing from .env.")
+
+    return SarvamAI(
+        api_subscription_key=api_key.strip()
+    )
+
+
+def _chunk_text_for_translation(text, max_chars=900):
+    """Split text into paragraph/sentence chunks within Sarvam translate limits."""
+    chunks = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            chunks.append("")
+            continue
+        if len(line) <= max_chars:
+            chunks.append(line)
+            continue
+
+        remaining = line
+        while len(remaining) > max_chars:
+            split_at = max(
+                remaining.rfind(". ", 0, max_chars),
+                remaining.rfind("? ", 0, max_chars),
+                remaining.rfind("! ", 0, max_chars),
+                remaining.rfind(" ", 0, max_chars),
+            )
+            if split_at <= 0:
+                split_at = max_chars
+            else:
+                split_at += 1
+            chunks.append(remaining[:split_at].strip())
+            remaining = remaining[split_at:].strip()
+        if remaining:
+            chunks.append(remaining)
+    return chunks
+
+
+def translate_codemix_to_english(transcript_text):
+    """
+    Translate an edited Tamil / Tanglish / mixed Tamil-English transcript
+    into natural English using Sarvam AI text translation.
+    """
+    if not isinstance(transcript_text, str) or not transcript_text.strip():
+        raise ValueError("Transcript text cannot be empty.")
+
+    client = _get_sarvam_client()
+    chunks = _chunk_text_for_translation(transcript_text.strip())
+    translated_lines = []
+
+    try:
+        for chunk in chunks:
+            if not chunk:
+                translated_lines.append("")
+                continue
+            response = client.text.translate(
+                input=chunk,
+                source_language_code="auto",
+                target_language_code="en-IN",
+                model="mayura:v1",
+            )
+            translated_lines.append((response.translated_text or "").strip())
+    except (ApiError, HTTPError, OSError, ValueError) as error:
+        raise RuntimeError(
+            f"English translation failed: {type(error).__name__}"
+        ) from error
+
+    return "\n".join(translated_lines).strip()
+
+
 def transcribe_audio(audio_file_path):
     """
     Transcribe audio into:
     1. Tamil-English mixed-script text
     2. English translation
     """
-
-    api_key = os.getenv("SARVAM_API_KEY")
-
-    if not api_key or not api_key.strip():
-        raise ValueError("Sarvam API key is missing from .env.")
-
-    client = SarvamAI(
-        api_subscription_key=api_key.strip()
-    )
+    client = _get_sarvam_client()
 
     results = {
         "codemix": None,

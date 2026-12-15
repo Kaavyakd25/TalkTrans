@@ -27,3 +27,6 @@ results/
 # Local secrets and environments
 .env
 .venv/
+
+# Persistent local database and uploaded recordings
+data/
