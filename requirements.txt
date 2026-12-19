@@ -2,6 +2,7 @@ flask
 gunicorn
 sarvamai
 python-dotenv
+supabase
 soundfile
 pandas
 jiwer

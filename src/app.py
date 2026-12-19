@@ -1,10 +1,13 @@
 
+from functools import wraps
+import io
+import logging
 import mimetypes
 import os
 import tempfile
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_file
+from flask import Flask, g, jsonify, render_template, request, send_file
 from werkzeug.utils import secure_filename
 
 from export_service import (
@@ -25,12 +28,26 @@ from storage import (
     save_recording,
     update_recording_transcript,
 )
+from supabase_client import (
+    AuthRequiredError,
+    StorageConfigError,
+    StorageOperationError,
+    get_supabase_config,
+    is_supabase_enabled,
+    verify_access_token,
+)
 
 app = Flask(
     __name__,
     template_folder="../templates",
     static_folder="../static"
 )
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
 
 app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
 
@@ -47,7 +64,51 @@ AUDIO_MIME_TYPES = {
     ".flac": "audio/flac",
 }
 
-init_db()
+try:
+    init_db()
+except StorageConfigError:
+    pass
+
+
+def _extract_bearer_token():
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    return None
+
+
+def require_storage_context(fn):
+    """Ensure storage is configured and authenticate user when Supabase is enabled."""
+
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            supabase_enabled = is_supabase_enabled()
+        except StorageConfigError as error:
+            return jsonify({"error": str(error)}), 503
+
+        if supabase_enabled:
+            token = _extract_bearer_token()
+            try:
+                user_id, _email = verify_access_token(token)
+            except AuthRequiredError as error:
+                return jsonify({"error": str(error)}), 401
+            g.user_id = user_id
+            g.access_token = token
+        else:
+            g.user_id = None
+            g.access_token = None
+
+        try:
+            return fn(*args, **kwargs)
+        except AuthRequiredError as error:
+            return jsonify({"error": str(error)}), 401
+        except StorageConfigError as error:
+            return jsonify({"error": str(error)}), 503
+        except StorageOperationError as error:
+            return jsonify({"error": str(error)}), 502
+
+    return wrapper
 
 
 def allowed_file(filename):
@@ -59,10 +120,29 @@ def allowed_file(filename):
 
 @app.route("/")
 def home():
-    return render_template("index.html")
+    config_error = None
+    auth_enabled = False
+    supabase_url = ""
+    supabase_publishable_key = ""
+
+    try:
+        auth_enabled = is_supabase_enabled()
+        if auth_enabled:
+            supabase_url, supabase_publishable_key, _ = get_supabase_config()
+    except StorageConfigError as error:
+        config_error = str(error)
+
+    return render_template(
+        "index.html",
+        auth_enabled=auth_enabled,
+        supabase_url=supabase_url,
+        supabase_publishable_key=supabase_publishable_key,
+        config_error=config_error,
+    )
 
 
 @app.route("/transcribe", methods=["POST"])
+@require_storage_context
 def transcribe():
 
     if "audio" not in request.files:
@@ -105,12 +185,17 @@ def transcribe():
             duration_seconds=duration_seconds,
             processing_time=results.get("response_time"),
             error_message=results.get("error"),
+            user_id=g.user_id,
+            access_token=g.access_token,
         )
 
         return jsonify({
             **results,
             "recording": recording,
         })
+
+    except (AuthRequiredError, StorageConfigError, StorageOperationError):
+        raise
 
     except ValueError as error:
         return jsonify({"error": str(error)}), 500
@@ -130,32 +215,55 @@ def transcribe():
 
 
 @app.route("/api/recordings", methods=["GET"])
+@require_storage_context
 def api_list_recordings():
     query = request.args.get("q", "")
-    recordings = list_recordings(search_query=query)
+    recordings = list_recordings(
+        search_query=query,
+        user_id=g.user_id,
+        access_token=g.access_token,
+    )
     return jsonify({"recordings": recordings})
 
 
 @app.route("/api/recordings/<recording_id>", methods=["GET"])
+@require_storage_context
 def api_get_recording(recording_id):
-    recording = get_recording(recording_id)
+    recording = get_recording(
+        recording_id,
+        user_id=g.user_id,
+        access_token=g.access_token,
+    )
     if not recording:
         return jsonify({"error": "Recording not found."}), 404
     return jsonify({"recording": recording})
 
 
 @app.route("/api/recordings/<recording_id>/audio", methods=["GET"])
+@require_storage_context
 def api_get_recording_audio(recording_id):
-    audio_path, audio_filename = get_recording_audio(recording_id)
-    if not audio_path:
+    audio_source, audio_filename, detected_mime = get_recording_audio(
+        recording_id,
+        user_id=g.user_id,
+        access_token=g.access_token,
+    )
+    if not audio_source:
         return jsonify({"error": "Audio file not found."}), 404
 
-    mimetype = AUDIO_MIME_TYPES.get(audio_path.suffix.lower())
+    if isinstance(audio_source, (bytes, bytearray)):
+        return send_file(
+            io.BytesIO(audio_source),
+            mimetype=detected_mime or "application/octet-stream",
+            as_attachment=False,
+            download_name=audio_filename,
+        )
+
+    mimetype = detected_mime or AUDIO_MIME_TYPES.get(audio_source.suffix.lower())
     if not mimetype:
-        mimetype, _ = mimetypes.guess_type(str(audio_path))
+        mimetype, _ = mimetypes.guess_type(str(audio_source))
 
     return send_file(
-        audio_path,
+        audio_source,
         mimetype=mimetype or "application/octet-stream",
         as_attachment=False,
         download_name=audio_filename,
@@ -164,13 +272,19 @@ def api_get_recording_audio(recording_id):
 
 
 @app.route("/api/recordings/<recording_id>", methods=["PATCH"])
+@require_storage_context
 def api_rename_recording(recording_id):
     payload = request.get_json(silent=True) or {}
     if "title" not in payload:
         return jsonify({"error": "Title is required."}), 400
 
     try:
-        recording = rename_recording(recording_id, payload.get("title"))
+        recording = rename_recording(
+            recording_id,
+            payload.get("title"),
+            user_id=g.user_id,
+            access_token=g.access_token,
+        )
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
@@ -181,14 +295,20 @@ def api_rename_recording(recording_id):
 
 
 @app.route("/api/recordings/<recording_id>", methods=["DELETE"])
+@require_storage_context
 def api_delete_recording(recording_id):
-    deleted = delete_recording(recording_id)
+    deleted = delete_recording(
+        recording_id,
+        user_id=g.user_id,
+        access_token=g.access_token,
+    )
     if not deleted:
         return jsonify({"error": "Recording not found."}), 404
     return jsonify({"deleted": True, "id": recording_id})
 
 
 @app.route("/api/recordings/<recording_id>/transcript", methods=["PATCH"])
+@require_storage_context
 def api_update_recording_transcript(recording_id):
     if not recording_id or len(recording_id) > 64 or not recording_id.isalnum():
         return jsonify({"error": "Valid recording ID is required."}), 400
@@ -203,6 +323,8 @@ def api_update_recording_transcript(recording_id):
             section,
             text,
             translation_source="manual_edit",
+            user_id=g.user_id,
+            access_token=g.access_token,
         )
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
@@ -223,6 +345,8 @@ def api_update_recording_transcript(recording_id):
             "english",
             translated_english,
             translation_source="auto_sync",
+            user_id=g.user_id,
+            access_token=g.access_token,
         )
         return jsonify({"recording": synced_recording, "sync_status": "synced"})
     except (ValueError, RuntimeError) as error:
@@ -238,11 +362,16 @@ def api_update_recording_transcript(recording_id):
 
 
 @app.route("/api/recordings/<recording_id>/sync-translation", methods=["POST"])
+@require_storage_context
 def api_sync_recording_translation(recording_id):
     if not recording_id or len(recording_id) > 64 or not recording_id.isalnum():
         return jsonify({"error": "Valid recording ID is required."}), 400
 
-    recording = get_recording(recording_id)
+    recording = get_recording(
+        recording_id,
+        user_id=g.user_id,
+        access_token=g.access_token,
+    )
     if not recording:
         return jsonify({"error": "Recording not found."}), 404
 
@@ -259,6 +388,8 @@ def api_sync_recording_translation(recording_id):
             "english",
             translated_english,
             translation_source="auto_sync",
+            user_id=g.user_id,
+            access_token=g.access_token,
         )
         return jsonify({"recording": synced_recording, "sync_status": "synced"})
     except (ValueError, RuntimeError) as error:
@@ -269,6 +400,7 @@ def api_sync_recording_translation(recording_id):
 
 
 @app.route("/api/recordings/<recording_id>/restore", methods=["POST"])
+@require_storage_context
 def api_restore_recording_original(recording_id):
     if not recording_id or len(recording_id) > 64 or not recording_id.isalnum():
         return jsonify({"error": "Valid recording ID is required."}), 400
@@ -277,7 +409,12 @@ def api_restore_recording_original(recording_id):
     section = str(payload.get("section") or "all").strip()
 
     try:
-        recording = restore_recording_original(recording_id, section)
+        recording = restore_recording_original(
+            recording_id,
+            section,
+            user_id=g.user_id,
+            access_token=g.access_token,
+        )
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
@@ -299,7 +436,11 @@ def _resolve_export_recording():
     if not recording_id or len(recording_id) > 64 or not recording_id.isalnum():
         return None, (jsonify({"error": "Valid recording ID is required."}), 400)
 
-    recording = get_recording(recording_id)
+    recording = get_recording(
+        recording_id,
+        user_id=g.user_id,
+        access_token=g.access_token,
+    )
     if not recording:
         return None, (jsonify({"error": "Recording not found."}), 404)
 
@@ -307,6 +448,7 @@ def _resolve_export_recording():
 
 
 @app.route("/export/pdf", methods=["GET", "POST"])
+@require_storage_context
 def export_pdf():
     recording, error_response = _resolve_export_recording()
     if error_response:
@@ -327,6 +469,7 @@ def export_pdf():
 
 
 @app.route("/export/docx", methods=["GET", "POST"])
+@require_storage_context
 def export_docx():
     recording, error_response = _resolve_export_recording()
     if error_response:

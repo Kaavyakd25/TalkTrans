@@ -30,3 +30,4 @@ results/
 
 # Persistent local database and uploaded recordings
 data/
+data_backup*/

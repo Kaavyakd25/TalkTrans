@@ -1580,6 +1580,178 @@ button:disabled {
     z-index: 35;
 }
 
+/* Supabase Auth & Account UI */
+.sidebar-auth-cta {
+    margin-top: 12px;
+    padding: 8px 14px;
+    font-size: 13px;
+}
+
+.account-box {
+    margin-bottom: 10px;
+    padding: 9px 10px;
+    border-radius: 11px;
+    background: rgba(24, 28, 64, 0.58);
+    border: 1px solid var(--border-glass);
+}
+
+.account-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.account-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.account-email {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.account-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.account-action-btn {
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+    flex-shrink: 0;
+}
+
+.mobile-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mobile-auth-btn {
+    padding: 6px 10px;
+    font-size: 12.5px;
+}
+
+.config-error-banner {
+    padding: 13px 16px;
+    border-radius: 12px;
+    background: rgba(239, 68, 68, 0.16);
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+    font-size: 13.5px;
+}
+
+.auth-modal-card {
+    max-width: 440px;
+}
+
+.auth-modal-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.auth-kicker {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent-lavender);
+    margin-bottom: 3px;
+}
+
+.auth-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(11, 14, 34, 0.72);
+    border: 1px solid var(--border-glass);
+    margin-bottom: 16px;
+}
+
+.auth-tab {
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.auth-tab.active {
+    background: var(--gradient-primary);
+    color: #ffffff;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.auth-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.auth-field label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.auth-helpers-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.text-link-btn {
+    background: transparent;
+    color: var(--accent-lavender);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 2px 0;
+}
+
+.text-link-btn:hover {
+    text-decoration: underline;
+}
+
+.modal-success {
+    color: #6ee7b7;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.auth-submit-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.auth-submit-btn {
+    flex: 1;
+}
+
 [hidden] {
     display: none !important;
 }

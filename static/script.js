@@ -89,7 +89,64 @@ const englishSyncBanner = document.getElementById("englishSyncBanner");
 const englishSyncErrorWrap = document.getElementById("englishSyncErrorWrap");
 const englishSyncErrorMsg = document.getElementById("englishSyncErrorMsg");
 const retrySyncBtn = document.getElementById("retrySyncBtn");
+const sidebarAuthBtn = document.getElementById("sidebarAuthBtn");
+const accountBox = document.getElementById("accountBox");
+const accountSignedInView = document.getElementById("accountSignedInView");
+const accountSignedOutView = document.getElementById("accountSignedOutView");
+const accountEmailText = document.getElementById("accountEmailText");
+const logoutBtn = document.getElementById("logoutBtn");
+const openAuthBtn = document.getElementById("openAuthBtn");
+const mobileAuthBtn = document.getElementById("mobileAuthBtn");
+
+const authModal = document.getElementById("authModal");
+const closeAuthModalBtn = document.getElementById("closeAuthModalBtn");
+const authModalTitle = document.getElementById("authModalTitle");
+const authModalSubtitle = document.getElementById("authModalSubtitle");
+const authTabs = document.getElementById("authTabs");
+const tabSignIn = document.getElementById("tabSignIn");
+const tabSignUp = document.getElementById("tabSignUp");
+const authForm = document.getElementById("authForm");
+const authEmailGroup = document.getElementById("authEmailGroup");
+const authEmail = document.getElementById("authEmail");
+const authPasswordGroup = document.getElementById("authPasswordGroup");
+const authPassword = document.getElementById("authPassword");
+const authConfirmPasswordGroup = document.getElementById("authConfirmPasswordGroup");
+const authConfirmPassword = document.getElementById("authConfirmPassword");
+const authHelpersRow = document.getElementById("authHelpersRow");
+const forgotPasswordLink = document.getElementById("forgotPasswordLink");
+const resendConfirmLink = document.getElementById("resendConfirmLink");
+const authError = document.getElementById("authError");
+const authSuccess = document.getElementById("authSuccess");
+const backToSignInBtn = document.getElementById("backToSignInBtn");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+
 const toast = document.getElementById("toast");
+
+const TALKTRANS_CONFIG = window.TALKTRANS_CONFIG || {
+    authEnabled: false,
+    supabaseUrl: "",
+    supabasePublishableKey: "",
+    configError: null,
+};
+const AUTH_ENABLED = Boolean(
+    TALKTRANS_CONFIG.authEnabled &&
+    TALKTRANS_CONFIG.supabaseUrl &&
+    TALKTRANS_CONFIG.supabasePublishableKey &&
+    window.supabase
+);
+const supabaseClient = AUTH_ENABLED
+    ? window.supabase.createClient(
+        TALKTRANS_CONFIG.supabaseUrl,
+        TALKTRANS_CONFIG.supabasePublishableKey,
+        {
+            auth: {
+                persistSession: true,
+                autoRefreshToken: true,
+                detectSessionInUrl: true,
+            },
+        }
+    )
+    : null;
 
 const SECTION_UI = {
     codemix: {
@@ -151,6 +208,162 @@ let restoreTargetSection = null;
 let searchDebounceTimer = null;
 let toastTimer = null;
 let isExporting = false;
+let currentSession = null;
+let authMode = "signin"; // 'signin' | 'signup' | 'forgot' | 'recovery'
+let lastSignupEmail = "";
+
+function clearAuthMessages() {
+    authError.textContent = "";
+    authError.hidden = true;
+    authSuccess.textContent = "";
+    authSuccess.hidden = true;
+}
+
+function showAuthError(message) {
+    authSuccess.hidden = true;
+    authError.textContent = message;
+    authError.hidden = false;
+}
+
+function showAuthSuccess(message) {
+    authError.hidden = true;
+    authSuccess.textContent = message;
+    authSuccess.hidden = false;
+}
+
+function setAuthMode(mode, prefillEmail = "") {
+    authMode = mode;
+    clearAuthMessages();
+
+    if (prefillEmail) {
+        authEmail.value = prefillEmail;
+    }
+
+    tabSignIn.classList.toggle("active", mode === "signin");
+    tabSignUp.classList.toggle("active", mode === "signup");
+    tabSignIn.setAttribute("aria-selected", String(mode === "signin"));
+    tabSignUp.setAttribute("aria-selected", String(mode === "signup"));
+
+    const showTabs = mode === "signin" || mode === "signup";
+    authTabs.hidden = !showTabs;
+
+    authEmailGroup.hidden = mode === "recovery";
+    authEmail.required = mode !== "recovery";
+
+    authPasswordGroup.hidden = mode === "forgot";
+    authPassword.required = mode !== "forgot";
+    authPassword.autocomplete = mode === "signin" ? "current-password" : "new-password";
+
+    const showConfirm = mode === "signup" || mode === "recovery";
+    authConfirmPasswordGroup.hidden = !showConfirm;
+    authConfirmPassword.required = showConfirm;
+
+    authHelpersRow.hidden = mode !== "signin";
+    forgotPasswordLink.hidden = mode !== "signin";
+    resendConfirmLink.hidden = true;
+    backToSignInBtn.hidden = mode !== "forgot";
+
+    if (mode === "signin") {
+        authModalTitle.textContent = "Sign In to TalkTrans";
+        authModalSubtitle.textContent =
+            "Access your saved voice recordings, transcripts, and exports from any device.";
+        authSubmitBtn.textContent = "Sign In";
+    } else if (mode === "signup") {
+        authModalTitle.textContent = "Create Your TalkTrans Account";
+        authModalSubtitle.textContent =
+            "Sign up free to store your recordings, transcripts, and translations permanently.";
+        authSubmitBtn.textContent = "Create Account";
+    } else if (mode === "forgot") {
+        authModalTitle.textContent = "Reset Your Password";
+        authModalSubtitle.textContent =
+            "Enter your account email and we will send a password reset link.";
+        authSubmitBtn.textContent = "Send Reset Link";
+    } else if (mode === "recovery") {
+        authModalTitle.textContent = "Set New Password";
+        authModalSubtitle.textContent =
+            "Enter and confirm your new password to complete recovery.";
+        authSubmitBtn.textContent = "Update Password";
+        authPassword.value = "";
+        authConfirmPassword.value = "";
+    }
+}
+
+function openAuthModal(mode = "signin", notice = "") {
+    if (!AUTH_ENABLED) return;
+    setAuthMode(mode);
+    if (notice) {
+        showAuthError(notice);
+    }
+    authModal.hidden = false;
+    setTimeout(() => {
+        if (!authEmailGroup.hidden && !authEmail.value) {
+            authEmail.focus();
+        } else if (!authPasswordGroup.hidden) {
+            authPassword.focus();
+        }
+    }, 30);
+}
+
+function closeAuthModal() {
+    authModal.hidden = true;
+    clearAuthMessages();
+}
+
+function updateAuthUI() {
+    if (!AUTH_ENABLED) {
+        accountBox.hidden = true;
+        mobileAuthBtn.hidden = true;
+        sidebarAuthBtn.hidden = true;
+        return;
+    }
+
+    accountBox.hidden = false;
+    mobileAuthBtn.hidden = false;
+
+    const userEmail = currentSession?.user?.email || "";
+    if (currentSession && userEmail) {
+        accountSignedInView.hidden = false;
+        accountSignedOutView.hidden = true;
+        accountEmailText.textContent = userEmail;
+        accountEmailText.title = userEmail;
+        sidebarAuthBtn.hidden = true;
+        mobileAuthBtn.textContent = "Log Out";
+    } else {
+        accountSignedInView.hidden = true;
+        accountSignedOutView.hidden = false;
+        accountEmailText.textContent = "";
+        sidebarAuthBtn.hidden = false;
+        mobileAuthBtn.textContent = "Sign In";
+    }
+}
+
+async function getAccessToken() {
+    if (!AUTH_ENABLED || !supabaseClient) return null;
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) return null;
+    currentSession = data?.session || null;
+    return currentSession?.access_token || null;
+}
+
+async function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    if (AUTH_ENABLED) {
+        const token = await getAccessToken();
+        if (!token) {
+            openAuthModal("signin", "Please sign in to continue.");
+            throw new Error("Please sign in to continue.");
+        }
+        headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    const response = await fetch(url, { ...options, headers });
+    if (AUTH_ENABLED && response.status === 401) {
+        currentSession = null;
+        updateAuthUI();
+        openAuthModal("signin", "Your session expired. Please sign in again.");
+    }
+    return response;
+}
 
 function showToast(message, isError = false) {
     clearTimeout(toastTimer);
@@ -381,7 +594,7 @@ async function exportCurrentRecording(format) {
     setExportStatus(`Preparing ${formatUpper} document...`);
 
     try {
-        const response = await fetch(`/export/${format}`, {
+        const response = await apiFetch(`/export/${format}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ recording_id: activeRecordingId }),
@@ -506,7 +719,7 @@ async function saveSectionEdit(section) {
     }
 
     try {
-        const response = await fetch(
+        const response = await apiFetch(
             `/api/recordings/${encodeURIComponent(activeRecordingId)}/transcript`,
             {
                 method: "PATCH",
@@ -556,7 +769,7 @@ async function retryTranslationSync() {
     englishSyncBanner.hidden = false;
 
     try {
-        const response = await fetch(
+        const response = await apiFetch(
             `/api/recordings/${encodeURIComponent(activeRecordingId)}/sync-translation`,
             { method: "POST" }
         );
@@ -694,6 +907,15 @@ function renderHistoryList(recordings) {
     openDropdownId = null;
 
     if (!recordings.length) {
+        if (AUTH_ENABLED && !currentSession) {
+            historyEmptyTitle.textContent = "Sign in to view history";
+            historyEmptySubtitle.textContent =
+                "Your recordings, transcripts, and translations are stored privately in your account.";
+            sidebarAuthBtn.hidden = false;
+            historyEmpty.hidden = false;
+            return;
+        }
+        sidebarAuthBtn.hidden = true;
         const hasSearch = historySearchInput.value.trim().length > 0;
         historyEmptyTitle.textContent = hasSearch ? "No matching recordings" : "No recordings yet";
         historyEmptySubtitle.textContent = hasSearch
@@ -813,6 +1035,11 @@ function renderHistoryList(recordings) {
 }
 
 async function fetchRecordings(searchQuery = "") {
+    if (AUTH_ENABLED && !currentSession) {
+        recordingsCache = [];
+        renderHistoryList([]);
+        return;
+    }
     historyLoading.hidden = false;
     try {
         const params = new URLSearchParams();
@@ -822,7 +1049,7 @@ async function fetchRecordings(searchQuery = "") {
         const queryString = params.toString();
         const url = queryString ? `/api/recordings?${queryString}` : "/api/recordings";
 
-        const response = await fetch(url);
+        const response = await apiFetch(url);
         const data = await response.json();
         if (!response.ok) {
             throw new Error(data.error || "Failed to load recording history.");
@@ -840,7 +1067,7 @@ async function fetchRecordings(searchQuery = "") {
 async function loadRecordingById(recordingId) {
     closeAllDropdowns();
     try {
-        const response = await fetch(`/api/recordings/${encodeURIComponent(recordingId)}`);
+        const response = await apiFetch(`/api/recordings/${encodeURIComponent(recordingId)}`);
         const data = await response.json();
         if (!response.ok || !data.recording) {
             throw new Error(data.error || "Could not load recording.");
@@ -911,6 +1138,10 @@ function closeDeleteModal() {
 }
 
 async function startRecordingFlow() {
+    if (AUTH_ENABLED && !(await getAccessToken())) {
+        openAuthModal("signin", "Please sign in to record and save your translation history.");
+        return;
+    }
     try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             throw new Error("Microphone recording is not supported here. Use localhost or HTTPS.");
@@ -1048,6 +1279,10 @@ uploadDropzone.addEventListener("drop", (event) => {
 
 processBtn.addEventListener("click", async () => {
     if (!selectedAudio) return;
+    if (AUTH_ENABLED && !(await getAccessToken())) {
+        openAuthModal("signin", "Please sign in to translate and save your recording.");
+        return;
+    }
 
     const formData = new FormData();
     formData.append("audio", selectedAudio);
@@ -1064,7 +1299,7 @@ processBtn.addEventListener("click", async () => {
     resultsEmpty.hidden = false;
 
     try {
-        const response = await fetch("/transcribe", {
+        const response = await apiFetch("/transcribe", {
             method: "POST",
             body: formData,
         });
@@ -1162,7 +1397,7 @@ renameForm.addEventListener("submit", async (event) => {
     }
 
     try {
-        const response = await fetch(`/api/recordings/${encodeURIComponent(renameTargetId)}`, {
+        const response = await apiFetch(`/api/recordings/${encodeURIComponent(renameTargetId)}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ title: newTitle }),
@@ -1193,7 +1428,7 @@ confirmDeleteBtn.addEventListener("click", async () => {
 
     confirmDeleteBtn.disabled = true;
     try {
-        const response = await fetch(`/api/recordings/${encodeURIComponent(targetId)}`, {
+        const response = await apiFetch(`/api/recordings/${encodeURIComponent(targetId)}`, {
             method: "DELETE",
         });
         const data = await response.json();
@@ -1255,7 +1490,7 @@ confirmRestoreBtn.addEventListener("click", async () => {
 
     confirmRestoreBtn.disabled = true;
     try {
-        const response = await fetch(
+        const response = await apiFetch(
             `/api/recordings/${encodeURIComponent(activeRecordingId)}/restore`,
             {
                 method: "POST",
@@ -1307,6 +1542,159 @@ document.addEventListener("click", (event) => {
     }
 });
 
+async function handleLogout() {
+    if (!supabaseClient) return;
+    await supabaseClient.auth.signOut();
+    currentSession = null;
+    recordingsCache = [];
+    resetToNewRecording();
+    updateAuthUI();
+    renderHistoryList([]);
+    showToast("You have been logged out.");
+    openAuthModal("signin");
+}
+
+tabSignIn.addEventListener("click", () => setAuthMode("signin"));
+tabSignUp.addEventListener("click", () => setAuthMode("signup"));
+forgotPasswordLink.addEventListener("click", () => setAuthMode("forgot", authEmail.value.trim()));
+backToSignInBtn.addEventListener("click", () => setAuthMode("signin", authEmail.value.trim()));
+closeAuthModalBtn.addEventListener("click", closeAuthModal);
+openAuthBtn.addEventListener("click", () => openAuthModal("signin"));
+sidebarAuthBtn.addEventListener("click", () => openAuthModal("signin"));
+logoutBtn.addEventListener("click", handleLogout);
+
+mobileAuthBtn.addEventListener("click", () => {
+    if (currentSession) {
+        handleLogout();
+    } else {
+        openAuthModal("signin");
+    }
+});
+
+authModal.addEventListener("click", (event) => {
+    if (event.target === authModal && authMode !== "recovery") {
+        closeAuthModal();
+    }
+});
+
+resendConfirmLink.addEventListener("click", async () => {
+    if (!supabaseClient) return;
+    const email = (authEmail.value || lastSignupEmail || "").trim();
+    if (!email) {
+        showAuthError("Enter your email address first.");
+        return;
+    }
+    clearAuthMessages();
+    const { error } = await supabaseClient.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo: window.location.origin },
+    });
+    if (error) {
+        showAuthError(error.message);
+        return;
+    }
+    showAuthSuccess("Confirmation email resent. Please check your inbox.");
+});
+
+authForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!supabaseClient) return;
+
+    clearAuthMessages();
+    const email = authEmail.value.trim();
+    const password = authPassword.value;
+    const confirmPass = authConfirmPassword.value;
+
+    if (authMode === "signup" || authMode === "recovery") {
+        if (password.length < 6) {
+            showAuthError("Password must be at least 6 characters.");
+            return;
+        }
+        if (password !== confirmPass) {
+            showAuthError("Passwords do not match.");
+            return;
+        }
+    }
+
+    authSubmitBtn.disabled = true;
+    try {
+        if (authMode === "signin") {
+            const { data, error } = await supabaseClient.auth.signInWithPassword({
+                email,
+                password,
+            });
+            if (error) {
+                if (error.message && error.message.toLowerCase().includes("confirm")) {
+                    lastSignupEmail = email;
+                    resendConfirmLink.hidden = false;
+                }
+                throw error;
+            }
+            currentSession = data.session;
+            updateAuthUI();
+            closeAuthModal();
+            await fetchRecordings(historySearchInput.value);
+            showToast("Signed in successfully!");
+        } else if (authMode === "signup") {
+            const { data, error } = await supabaseClient.auth.signUp({
+                email,
+                password,
+                options: {
+                    emailRedirectTo: window.location.origin,
+                },
+            });
+            if (error) throw error;
+
+            if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+                showAuthError("An account with this email already exists. Please sign in instead.");
+                return;
+            }
+
+            if (data.session) {
+                currentSession = data.session;
+                updateAuthUI();
+                closeAuthModal();
+                await fetchRecordings(historySearchInput.value);
+                showToast("Account created and signed in!");
+            } else {
+                lastSignupEmail = email;
+                resendConfirmLink.hidden = false;
+                showAuthSuccess(
+                    "Account created! Check your email inbox and click the confirmation link, then sign in."
+                );
+            }
+        } else if (authMode === "forgot") {
+            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+                redirectTo: window.location.origin,
+            });
+            if (error) throw error;
+            showAuthSuccess(
+                "Password reset link sent! Check your email inbox (or spam folder) and open the link."
+            );
+        } else if (authMode === "recovery") {
+            const { error } = await supabaseClient.auth.updateUser({ password });
+            if (error) throw error;
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.hash = "";
+            cleanUrl.searchParams.delete("code");
+            cleanUrl.searchParams.delete("type");
+            window.history.replaceState({}, "", cleanUrl.toString());
+
+            const { data } = await supabaseClient.auth.getSession();
+            currentSession = data?.session || null;
+            updateAuthUI();
+            closeAuthModal();
+            await fetchRecordings(historySearchInput.value);
+            showToast("Password updated successfully!");
+        }
+    } catch (error) {
+        showAuthError(error.message || "Authentication failed. Please try again.");
+    } finally {
+        authSubmitBtn.disabled = false;
+    }
+});
+
 document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
         closeAllDropdowns();
@@ -1314,11 +1702,64 @@ document.addEventListener("keydown", (event) => {
         if (!renameModal.hidden) closeRenameModal();
         if (!deleteModal.hidden) closeDeleteModal();
         if (!restoreModal.hidden) closeRestoreModal();
+        if (!authModal.hidden && authMode !== "recovery") closeAuthModal();
         closeMobileSidebar();
     }
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
+    if (TALKTRANS_CONFIG.configError) {
+        showToast(TALKTRANS_CONFIG.configError, true);
+        return;
+    }
+
+    if (AUTH_ENABLED && supabaseClient) {
+        const isRecoveryUrl =
+            window.location.hash.includes("type=recovery") ||
+            new URLSearchParams(window.location.search).get("type") === "recovery";
+
+        const { data } = await supabaseClient.auth.getSession();
+        currentSession = data?.session || null;
+        updateAuthUI();
+
+        supabaseClient.auth.onAuthStateChange(async (event, session) => {
+            currentSession = session || null;
+            updateAuthUI();
+
+            if (event === "PASSWORD_RECOVERY") {
+                openAuthModal("recovery");
+                return;
+            }
+
+            if (event === "SIGNED_IN") {
+                if (window.location.hash.includes("access_token") || new URLSearchParams(window.location.search).has("code")) {
+                    const cleanUrl = new URL(window.location.href);
+                    cleanUrl.hash = "";
+                    cleanUrl.searchParams.delete("code");
+                    window.history.replaceState({}, "", cleanUrl.toString());
+                }
+                if (!authModal.hidden && authMode !== "recovery") {
+                    closeAuthModal();
+                }
+                await fetchRecordings(historySearchInput.value);
+            } else if (event === "SIGNED_OUT") {
+                recordingsCache = [];
+                renderHistoryList([]);
+            }
+        });
+
+        if (isRecoveryUrl) {
+            openAuthModal("recovery");
+            return;
+        }
+
+        if (!currentSession) {
+            renderHistoryList([]);
+            openAuthModal("signin");
+            return;
+        }
+    }
+
     await fetchRecordings();
     const initialRecordingId = new URLSearchParams(window.location.search).get("recording");
     if (initialRecordingId) {

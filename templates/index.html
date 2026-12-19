@@ -99,15 +99,43 @@
                     <p id="historyEmptySubtitle" class="history-empty-sub">
                         Translated recordings are saved here automatically.
                     </p>
+                    <button type="button" id="sidebarAuthBtn" class="primary-btn sidebar-auth-cta" hidden>
+                        Sign In / Sign Up
+                    </button>
                 </div>
 
                 <nav id="historyList" class="history-list" aria-label="Saved recordings"></nav>
             </div>
 
             <div class="sidebar-footer">
+                <div id="accountBox" class="account-box" hidden>
+                    <div id="accountSignedInView" class="account-row" hidden>
+                        <div class="account-meta">
+                            <span class="live-dot"></span>
+                            <span id="accountEmailText" class="account-email" title=""></span>
+                        </div>
+                        <button type="button" id="logoutBtn" class="ghost-btn account-action-btn">
+                            Log Out
+                        </button>
+                    </div>
+                    <div id="accountSignedOutView" class="account-row" hidden>
+                        <span class="account-hint">Not signed in</span>
+                        <button type="button" id="openAuthBtn" class="primary-btn account-action-btn">
+                            Sign In
+                        </button>
+                    </div>
+                </div>
                 <div class="sidebar-footer-badge">
                     <span class="live-dot"></span>
-                    <span>Sarvam Saaras v4 • Persistent SQLite</span>
+                    <span id="storageModeLabel">
+                        {% if auth_enabled %}
+                            Sarvam Saaras v4 • Supabase Cloud
+                        {% elif config_error %}
+                            Sarvam Saaras v4 • Storage Error
+                        {% else %}
+                            Sarvam Saaras v4 • Local Dev SQLite
+                        {% endif %}
+                    </span>
                 </div>
             </div>
         </aside>
@@ -141,12 +169,22 @@
                     </span>
                     <span class="brand-text">Talk<span>Trans</span></span>
                 </div>
-                <button type="button" id="mobileNewBtn" class="mobile-new-btn">
-                    + New
-                </button>
+                <div class="mobile-topbar-actions">
+                    <button type="button" id="mobileAuthBtn" class="ghost-btn mobile-auth-btn" hidden>
+                        Sign In
+                    </button>
+                    <button type="button" id="mobileNewBtn" class="mobile-new-btn">
+                        + New
+                    </button>
+                </div>
             </header>
 
             <main class="workspace-container">
+                {% if config_error %}
+                <div id="configErrorBanner" class="config-error-banner" role="alert">
+                    <strong>Storage Configuration Error:</strong> {{ config_error }}
+                </div>
+                {% endif %}
                 <!-- Hero Banner -->
                 <section class="hero-section">
                     <div class="hero-copy">
@@ -658,8 +696,108 @@
         </div>
     </div>
 
+    <!-- Supabase Auth Modal (Sign In / Sign Up / Forgot Password / Recovery) -->
+    <div id="authModal" class="modal-overlay" hidden>
+        <div class="modal-card glass-card auth-modal-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+            <div class="auth-modal-top">
+                <div>
+                    <span class="auth-kicker">TalkTrans Account</span>
+                    <h3 id="authModalTitle">Sign In to TalkTrans</h3>
+                </div>
+                <button type="button" id="closeAuthModalBtn" class="icon-btn" aria-label="Close authentication modal">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M18 6L6 18M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+
+            <p id="authModalSubtitle" class="modal-subtitle">
+                Save your voice recordings, transcripts, and translations securely in your private history.
+            </p>
+
+            <div id="authTabs" class="auth-tabs" role="tablist">
+                <button type="button" id="tabSignIn" class="auth-tab active" role="tab" aria-selected="true">
+                    Sign In
+                </button>
+                <button type="button" id="tabSignUp" class="auth-tab" role="tab" aria-selected="false">
+                    Sign Up
+                </button>
+            </div>
+
+            <form id="authForm" class="auth-form">
+                <div id="authEmailGroup" class="auth-field">
+                    <label for="authEmail">Email Address</label>
+                    <input
+                        type="email"
+                        id="authEmail"
+                        class="modal-input"
+                        autocomplete="email"
+                        placeholder="you@example.com"
+                        required
+                    >
+                </div>
+
+                <div id="authPasswordGroup" class="auth-field">
+                    <label for="authPassword">Password</label>
+                    <input
+                        type="password"
+                        id="authPassword"
+                        class="modal-input"
+                        autocomplete="current-password"
+                        placeholder="Enter your password"
+                        minlength="6"
+                    >
+                </div>
+
+                <div id="authConfirmPasswordGroup" class="auth-field" hidden>
+                    <label for="authConfirmPassword">Confirm Password</label>
+                    <input
+                        type="password"
+                        id="authConfirmPassword"
+                        class="modal-input"
+                        autocomplete="new-password"
+                        placeholder="Re-enter your password"
+                        minlength="6"
+                    >
+                </div>
+
+                <div id="authHelpersRow" class="auth-helpers-row">
+                    <button type="button" id="forgotPasswordLink" class="text-link-btn">
+                        Forgot password?
+                    </button>
+                    <button type="button" id="resendConfirmLink" class="text-link-btn" hidden>
+                        Resend confirmation email
+                    </button>
+                </div>
+
+                <p id="authError" class="modal-error" hidden></p>
+                <p id="authSuccess" class="modal-success" hidden></p>
+
+                <div class="auth-submit-row">
+                    <button type="button" id="backToSignInBtn" class="secondary-btn" hidden>
+                        Back to Sign In
+                    </button>
+                    <button type="submit" id="authSubmitBtn" class="primary-btn auth-submit-btn">
+                        Sign In
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+    <script>
+        window.TALKTRANS_CONFIG = {{ {
+            "authEnabled": auth_enabled,
+            "supabaseUrl": supabase_url,
+            "supabasePublishableKey": supabase_publishable_key,
+            "configError": config_error
+        } | tojson }};
+    </script>
+    {% if auth_enabled %}
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    {% endif %}
     <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>
